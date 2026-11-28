@@ -51,7 +51,6 @@ const emptyForm = {
   expiry_date: "",
   available_stock: "",
   return_quantity: "",
-  mrp: "",
   reason: "Expired",
   notes: "",
 };
@@ -552,7 +551,6 @@ export default function PurchaseReturns() {
       batch_number: "",
       expiry_date: "",
       available_stock: "",
-          mrp: "",
     }));
     setSelectedBatchKey("");
 
@@ -591,7 +589,6 @@ export default function PurchaseReturns() {
       distributor_id: option.distributor_id ? String(option.distributor_id) : current.distributor_id,
       distributor_name: option.distributor || distributor?.name || current.distributor_name || "",
       available_stock: option.available_stock,
-      mrp: option.mrp || "",
     }));
     setSelectedBatchKey(getBatchOptionKey(option, index));
     setBatchSearchOpen(false);
@@ -672,7 +669,6 @@ export default function PurchaseReturns() {
       distributor_id: firstDefined(item.distributor_id, ""),
       distributor: firstDefined(item.distributor_name, item.distributor, ""),
       available_stock: firstDefined(item.available_stock, item.current_stock, item.return_quantity, item.quantity, 0),
-      mrp: firstDefined(item.mrp, ""),
     };
 
     setActionError("");
@@ -692,7 +688,6 @@ export default function PurchaseReturns() {
       expiry_date: expiryDate,
       available_stock: firstDefined(item.available_stock, item.current_stock, item.return_quantity, item.quantity, 0),
       return_quantity: firstDefined(item.return_quantity, item.quantity, ""),
-      mrp: firstDefined(item.mrp, ""),
       reason: item.reason || "Other",
       notes: item.notes || "",
     });
@@ -1106,11 +1101,6 @@ export default function PurchaseReturns() {
                   className="rounded-sm mt-1"
                   required
                 />
-              </div>
-
-              <div>
-                <Label className="text-xs uppercase font-semibold text-slate-600">MRP</Label>
-                <Input value={form.mrp || ""} readOnly className="rounded-sm mt-1 bg-slate-50" />
               </div>
 
               <div className="md:col-span-2">
