@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import api, { fmtINR, fmtDate, formatApiError } from "@/lib/api";
+import React, { useEffect, useState } from "react";
+import api, { fmtDate, formatApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -825,8 +825,8 @@ export default function PurchaseReturns() {
           tone="text-slate-900"
         />
         <ReportStat
-          label="Total Return Value"
-          value={reportLoading ? "Loading…" : fmtINR(report.totalReturnValue)}
+          label="Return Records"
+          value={reportLoading ? "Loading…" : report.returnCount}
           tone="text-blue-600"
         />
         <ReportStat
@@ -1098,7 +1098,7 @@ export default function PurchaseReturns() {
                           {option.medicine_name} | Batch {option.batch_number || "-"} | Exp {option.expiry_date || "-"}
                         </div>
                         <div className="text-xs text-slate-600 mt-1">
-                          Stock {option.available_stock} | {option.distributor || "No distributor"} | {fmtINR(option.purchase_rate || 0)}
+                          Stock {option.available_stock} | {option.distributor || "No distributor"}
                         </div>
                       </button>
                     ))}
