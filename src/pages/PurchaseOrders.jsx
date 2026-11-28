@@ -803,6 +803,8 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
 
     const invalidReturn = returnItems.find((item) => Number(item.return_quantity) > Number(item.available_quantity));
     if (invalidReturn) return toast.error(`Return quantity for ${invalidReturn.medicine_name} exceeds available quantity`);
+    const missingReturnCredit = validReturnItems.find((item) => item.return_credit === "" || item.return_credit == null || !Number.isFinite(Number(item.return_credit)) || Number(item.return_credit) < 0);
+    if (missingReturnCredit) return toast.error(`Enter the actual distributor credit for ${missingReturnCredit.medicine_name || "this return"}`);
 
     const payload = {
       distributor_id: d.id,
@@ -1535,7 +1537,7 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
 
                 {/* MANUAL CREDIT */}
                 <td className="p-2">
-                  <Input type="number" min="0" step="0.01" value={item.return_credit} disabled={!item.purchase_return_id} placeholder="Enter actual credit" aria-label="Manual return credit" onChange={(event) => updateReturnItem(rowIndex, "return_credit", event.target.value)} />
+                  <Input type="number" min="0" step="0.01" value={item.return_credit} placeholder="Enter actual credit" aria-label="Manual return credit" onChange={(event) => updateReturnItem(rowIndex, "return_credit", event.target.value)} />
                 </td>
 
                 {/* REMOVE */}
