@@ -166,7 +166,6 @@ const reportRows = (source) => {
   if (!source || typeof source !== "object") return [];
   return Object.entries(source).map(([name, value]) => {
     if (value && typeof value === "object" && !Array.isArray(value)) return { name, ...value };
-    return { name, total_return_value: value };
   });
 };
 
@@ -208,13 +207,6 @@ export const normalizePurchaseReturnAnalytics = (payload) => {
       row.qty,
     )),
     value: number(firstDefined(
-      row.total_return_value,
-      row.total_return_amount,
-      row.total_amount,
-      row.return_amount,
-      row.amount,
-      row.value,
-    )),
     status: displayPurchaseReturnStatus(firstDefined(row.status, row.settlement_status, row.ledger_status, "Credit Pending")),
     returnDate: firstDefined(row.return_date, row.date, row.created_at, "—"),
   }));
@@ -386,7 +378,7 @@ export default function Reports() {
         <DataTable title="Medicine Profit Intelligence" subtitle="Raise focus on high-profit medicines and investigate low margins." columns={["Medicine", "Revenue", "Cost", "Profit", "Margin %", "Units Sold"]} rows={medicineProfit.slice(0, 15)} emptyText="Data not available currently." renderRow={(row) => <tr key={row.id || row.name}>{td(row.name, "font-semibold text-slate-800")}{td(fmtINR(row.revenue))}{td(fmtINR(row.cost))}{td(fmtINR(row.profit), "font-bold text-emerald-700")}{td(pct(row.margin))}{td(row.units)}</tr>} />
         <div className="grid gap-5 xl:grid-cols-2"><ChartCard title="Category Profitability" subtitle="Profit by category in INR." empty={!hasValues(categoryRows, ["profit", "revenue"])}><ResponsiveContainer><BarChart data={categoryRows.slice(0, 10)}><CartesianGrid stroke="#e2e8f0" vertical={false} /><XAxis dataKey="category" /><YAxis width={70} /><Tooltip formatter={moneyTip} /><Legend /><Bar dataKey="profit" name="Profit (INR)" fill="#0f766e" /><Bar dataKey="revenue" name="Revenue (INR)" fill="#2563eb" /></BarChart></ResponsiveContainer></ChartCard><ChartCard title="Fast Moving Medicines" subtitle="Units sold by fast-moving medicine." empty={!hasValues(fastMoving, ["units"])}><ResponsiveContainer><BarChart data={fastMoving.slice(0, 10)}><CartesianGrid stroke="#e2e8f0" vertical={false} /><XAxis dataKey="name" /><YAxis width={70} /><Tooltip /><Legend /><Bar dataKey="units" name="Units sold" fill="#0f766e" /></BarChart></ResponsiveContainer></ChartCard></div>
         <div className="grid gap-5 xl:grid-cols-2"><DataTable title="Fast Moving Medicines" subtitle="Keep these medicines available before peak demand." columns={["Medicine", "Units Sold", "Revenue", "Profit"]} rows={fastMoving.slice(0, 10)} emptyText="Data not available currently." renderRow={(row) => <tr key={row.id || row.name}>{td(row.name, "font-semibold text-slate-800")}{td(row.units)}{td(fmtINR(row.revenue))}{td(fmtINR(row.profit), "font-bold text-emerald-700")}</tr>} /><DataTable title="Slow Moving Medicines" subtitle="Reduce reorder quantities and review shelf space." columns={["Medicine", "Stock", "Last Sale", "Days Since Sale"]} rows={slowMoving.slice(0, 10)} emptyText="Data not available currently." renderRow={(row) => <tr key={row.id || row.name}>{td(row.name, "font-semibold text-slate-800")}{td(row.stock)}{td(row.lastSale)}{td(row.daysIdle)}</tr>} /></div>
-        <DataTable title="Purchase Return Analytics" subtitle="Track returned quantity, value, distributor, and credit handling status. Credit Pending = return recorded but ledger not adjusted yet. Ledger Adjusted = distributor ledger already adjusted. Adjusted in Purchase = credit used in a later PO." columns={["Medicine", "Distributor", "Qty Returned", "Return Value", "Status", "Return Date"]} rows={returnRows.slice(0, 10)} emptyText="No purchase returns recorded yet." renderRow={(row) => <tr key={row.id || row.name}>{td(row.name, "font-semibold text-slate-800")}{td(row.distributor)}{td(row.returnedQty)}{td(fmtINR(row.value), "font-bold")}{td(<span className="inline-flex rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700" title={PURCHASE_RETURN_STATUS_HELP[row.status]}>{row.status}</span>)}{td(row.returnDate)}</tr>} />
+        <DataTable title="Purchase Return Analytics" subtitle="Track returned quantity, value, distributor, and credit handling status. Credit Pending = return recorded but ledger not adjusted yet. Ledger Adjusted = distributor ledger already adjusted. Adjusted in Purchase = credit used in a later PO." columns={["Medicine", "Distributor", "Qty Returned", "Status", "Return Date"]} rows={returnRows.slice(0, 10)} emptyText="No purchase returns recorded yet." renderRow={(row) => <tr key={row.id || row.name}>{td(row.name, "font-semibold text-slate-800")}{td(row.distributor)}{td(row.returnedQty)}{td(<span className="inline-flex rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700" title={PURCHASE_RETURN_STATUS_HELP[row.status]}>{row.status}</span>)}{td(row.returnDate)}</tr>} />
         <DataTable title="Category Profitability" subtitle="Use category margin to guide buying and promotions." columns={["Category", "Revenue", "Profit", "Margin"]} rows={categoryRows.slice(0, 10)} emptyText="Data not available currently." renderRow={(row) => <tr key={row.category}>{td(row.category, "font-semibold text-slate-800")}{td(fmtINR(row.revenue))}{td(fmtINR(row.profit), "font-bold text-emerald-700")}{td(pct(row.margin))}</tr>} />
       </TabsContent>
     </Tabs>
