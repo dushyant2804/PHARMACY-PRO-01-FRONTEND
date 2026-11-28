@@ -826,13 +826,13 @@ export default function PurchaseReturns() {
           tone="text-blue-600"
         />
         <ReportStat
-          label="Ledger Adjusted Count"
-          value={reportLoading ? "Loading…" : report.ledgerAdjustedCount}
+          label="Applied to PO"
+          value={reportLoading ? "Loading…" : report.appliedToPOCount}
           tone="text-emerald-600"
         />
         <ReportStat
-          label="Non-Adjusted Count"
-          value={reportLoading ? "Loading…" : report.nonAdjustedCount}
+          label="Not Applied"
+          value={reportLoading ? "Loading…" : report.pendingCount}
           tone="text-amber-600"
         />
       </div>
