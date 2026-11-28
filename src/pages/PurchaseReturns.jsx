@@ -74,7 +74,6 @@ const emptyFilters = {
 
 const emptyReport = {
   totalReturnedQuantity: 0,
-  totalReturnValue: 0,
   ledgerAdjustedCount: 0,
   nonAdjustedCount: 0,
   distributorBreakdown: [],
@@ -196,15 +195,6 @@ const normalizeBreakdown = (items, nameKeys = ["name"]) => {
         item.qty,
         0
       ) || 0),
-      value: Number(firstDefined(
-        item.total_return_value,
-        item.total_return_amount,
-        item.total_amount,
-        item.return_amount,
-        item.amount,
-        item.value,
-        0
-      ) || 0),
       count: Number(firstDefined(item.count, item.total_count, item.records, item.return_count, item.total_records, 0) || 0),
     };
   });
@@ -279,7 +269,6 @@ const addBreakdownRecord = (groups, key, name, record) => {
   };
 
   existing.quantity += toNumber(firstDefined(record.return_quantity, record.quantity, record.qty, 0));
-  existing.value += toNumber(firstDefined(record.return_amount, record.total_return_amount, record.amount, record.value, 0));
   existing.count += 1;
   groups.set(safeKey, existing);
 };
@@ -299,11 +288,9 @@ const buildReportFromReturns = (returnItems = []) => {
 
   returnItems.forEach((record, index) => {
     const quantity = toNumber(firstDefined(record.return_quantity, record.quantity, record.qty, 0));
-    const value = toNumber(firstDefined(record.return_amount, record.total_return_amount, record.amount, record.value, 0));
     const ledgerAdjusted = parseBoolean(firstDefined(record.adjust_distributor_ledger, record.ledger_adjusted, false));
 
     totalReturnedQuantity += quantity;
-    totalReturnValue += value;
     if (ledgerAdjusted) ledgerAdjustedCount += 1;
     else nonAdjustedCount += 1;
 
@@ -347,7 +334,6 @@ const buildReportFromReturns = (returnItems = []) => {
 
 const mergeReportWithFallback = (apiReport, fallbackReport) => ({
   totalReturnedQuantity: apiReport.totalReturnedQuantity || fallbackReport.totalReturnedQuantity,
-  totalReturnValue: apiReport.totalReturnValue || fallbackReport.totalReturnValue,
   ledgerAdjustedCount: apiReport.ledgerAdjustedCount || fallbackReport.ledgerAdjustedCount,
   nonAdjustedCount: apiReport.nonAdjustedCount || fallbackReport.nonAdjustedCount,
   distributorBreakdown: apiReport.distributorBreakdown.length ? apiReport.distributorBreakdown : fallbackReport.distributorBreakdown,
@@ -382,9 +368,6 @@ const normalizeReport = (reportData) => {
   return {
     totalReturnedQuantity: Number(
       firstDefined(summary.total_returned_quantity, summary.total_return_quantity, summary.total_quantity, 0) || 0
-    ),
-    totalReturnValue: Number(
-      firstDefined(summary.total_return_value, summary.total_return_amount, summary.total_amount, 0) || 0
     ),
     ledgerAdjustedCount,
     nonAdjustedCount,
@@ -543,14 +526,13 @@ function BreakdownCardList({ title, items }) {
         ) : (
           <table className="w-full min-w-[560px] text-sm">
             <thead className="text-left text-xs uppercase tracking-wider text-slate-500">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3 text-right">Quantity</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3 text-right">Returns</th></tr>
+              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3 text-right">Quantity</th><th className="px-4 py-3 text-right">Returns</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {items.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/70">
                   <td className="px-4 py-3.5 font-semibold text-slate-900">{item.name}</td>
                   <td className="px-4 py-3.5 text-right tabular-nums">{item.quantity}</td>
-                  <td className="px-4 py-3.5 text-right font-semibold tabular-nums">{fmtINR(item.value)}</td>
                   <td className="px-4 py-3.5 text-right tabular-nums">{item.count}</td>
                 </tr>
               ))}
@@ -591,7 +573,7 @@ export default function PurchaseReturns() {
   });
 
   const openCreateDialog = () => {
-    setForm({ ...emptyForm, return_date: new Date().toISOString().split("T")[0], adjust_distributor_ledger: false });
+    setForm({ ...emptyForm, return_date: new Date().toISOString().split("T")[0] });
     setBatchOptions([]);
     setBatchSearchOpen(false);
     setSelectedBatchKey("");
@@ -705,7 +687,6 @@ export default function PurchaseReturns() {
       distributor_id: option.distributor_id ? String(option.distributor_id) : current.distributor_id,
       distributor_name: option.distributor || distributor?.name || current.distributor_name || "",
       available_stock: option.available_stock,
-      purchase_rate: option.purchase_rate,
       mrp: option.mrp || "",
     }));
     setSelectedBatchKey(getBatchOptionKey(option, index));
