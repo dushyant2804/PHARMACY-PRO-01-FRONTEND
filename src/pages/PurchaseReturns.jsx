@@ -899,7 +899,7 @@ export default function PurchaseReturns() {
         <BreakdownCardList title="Distributor-wise Breakdown" items={report.distributorBreakdown} />
         <BreakdownCardList title="Medicine-wise Breakdown" items={report.medicineBreakdown} />
         <BreakdownCardList title="Reason-wise Breakdown" items={report.reasonBreakdown} />
-        <BreakdownCardList title="Ledger-wise Breakdown" items={report.ledgerBreakdown} />
+        <BreakdownCardList title="PO Application Status" items={report.ledgerBreakdown} />
       </div>
 
       <div className="bg-white border border-slate-200 rounded-sm overflow-x-auto shadow-sm">
