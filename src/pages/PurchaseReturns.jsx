@@ -3,7 +3,6 @@ import api, { fmtINR, fmtDate, formatApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -59,11 +58,9 @@ const emptyForm = {
   expiry_date: "",
   available_stock: "",
   return_quantity: "",
-  purchase_rate: "",
   mrp: "",
   reason: "Expired",
   notes: "",
-  adjust_distributor_ledger: false,
 };
 
 const emptyFilters = {
@@ -422,9 +419,6 @@ const normalizeReport = (reportData) => {
   };
 };
 
-const getReturnAmount = (form) =>
-  Number(form.return_quantity || 0) * Number(form.purchase_rate || 0);
-
 const buildQueryParams = (filters, page) => {
   const params = {};
 
@@ -596,8 +590,6 @@ export default function PurchaseReturns() {
     hasPrevious: false,
   });
 
-  const returnAmount = useMemo(() => getReturnAmount(form), [form]);
-
   const openCreateDialog = () => {
     setForm({ ...emptyForm, return_date: new Date().toISOString().split("T")[0], adjust_distributor_ledger: false });
     setBatchOptions([]);
@@ -674,8 +666,7 @@ export default function PurchaseReturns() {
       batch_number: "",
       expiry_date: "",
       available_stock: "",
-      purchase_rate: "",
-      mrp: "",
+          mrp: "",
     }));
     setSelectedBatchKey("");
 
@@ -728,7 +719,6 @@ export default function PurchaseReturns() {
   const validateForm = () => {
     const returnQuantity = Number(form.return_quantity);
     const availableStock = Number(form.available_stock);
-    const purchaseRate = Number(form.purchase_rate);
 
     if (!form.return_date) return "Return date is required";
     if (!form.distributor_id) return "Distributor is required";
@@ -741,7 +731,6 @@ export default function PurchaseReturns() {
     if (form.return_quantity === "") return "Return quantity is required";
     if (!Number.isFinite(returnQuantity) || returnQuantity <= 0) return "Return quantity must be greater than 0";
     if (!Number.isFinite(availableStock) || returnQuantity > availableStock) return "Return quantity cannot exceed available stock";
-    if (form.purchase_rate === "" || !Number.isFinite(purchaseRate) || purchaseRate < 0) return "Purchase rate is required";
     if (!form.reason?.trim()) return "Return reason is required";
     return "";
   };
@@ -766,12 +755,9 @@ export default function PurchaseReturns() {
       expiry_date: toExpiryMonthYear(form.expiry_date),
       available_stock: Number(form.available_stock || 0),
       return_quantity: Number(form.return_quantity),
-      purchase_rate: Number(form.purchase_rate),
       mrp: form.mrp === "" ? undefined : Number(form.mrp),
-      return_amount: returnAmount,
       reason: form.reason,
       notes: form.notes.trim(),
-      adjust_distributor_ledger: form.adjust_distributor_ledger,
     };
 
     try {
@@ -779,7 +765,7 @@ export default function PurchaseReturns() {
       await api.post("/purchase-returns", payload);
       toast.success("Purchase return created");
       setOpen(false);
-      setForm({ ...emptyForm, return_date: new Date().toISOString().split("T")[0], adjust_distributor_ledger: false });
+      setForm({ ...emptyForm, return_date: new Date().toISOString().split("T")[0] });
       setBatchOptions([]);
       setSelectedBatchKey("");
       await loadAll(1, appliedFilters);
@@ -802,7 +788,6 @@ export default function PurchaseReturns() {
       distributor_id: firstDefined(item.distributor_id, ""),
       distributor: firstDefined(item.distributor_name, item.distributor, ""),
       available_stock: firstDefined(item.available_stock, item.current_stock, item.return_quantity, item.quantity, 0),
-      purchase_rate: firstDefined(item.purchase_rate, item.purchase_price, ""),
       mrp: firstDefined(item.mrp, ""),
     };
 
@@ -823,11 +808,9 @@ export default function PurchaseReturns() {
       expiry_date: expiryDate,
       available_stock: firstDefined(item.available_stock, item.current_stock, item.return_quantity, item.quantity, 0),
       return_quantity: firstDefined(item.return_quantity, item.quantity, ""),
-      purchase_rate: firstDefined(item.purchase_rate, item.purchase_price, ""),
       mrp: firstDefined(item.mrp, ""),
       reason: item.reason || "Other",
       notes: item.notes || "",
-      adjust_distributor_ledger: parseBoolean(firstDefined(item.adjust_distributor_ledger, item.ledger_adjusted, false)),
     });
   };
 
@@ -851,11 +834,8 @@ export default function PurchaseReturns() {
       batch_number: editForm.batch_number.trim(),
       expiry_date: toExpiryMonthYear(editForm.expiry_date),
       return_quantity: Number(editForm.return_quantity),
-      purchase_rate: Number(editForm.purchase_rate),
-      return_amount: getReturnAmount(editForm),
       reason: editForm.reason,
       notes: editForm.notes.trim(),
-      adjust_distributor_ledger: editForm.adjust_distributor_ledger,
     };
     try {
       setSaving(true);
@@ -1068,8 +1048,6 @@ export default function PurchaseReturns() {
               <th>Medicine</th>
               <th>Batch</th>
               <th className="text-right">Quantity</th>
-              <th className="text-right">Purchase Rate</th>
-              <th className="text-right">Return Amount</th>
               <th>Reason</th>
               <th>Settlement</th>
               <th>Notes</th>
@@ -1112,8 +1090,6 @@ export default function PurchaseReturns() {
                   <td className="max-w-[200px] font-medium text-slate-800">{firstDefined(item.medicine_name, item.medicine, "—")}</td>
                   <td className="font-mono text-xs font-semibold text-slate-700">{firstDefined(item.batch_number, item.batch_no, item.batch, "—")}</td>
                   <td className="num-cell tabular-nums">{firstDefined(item.return_quantity, item.quantity, 0)}</td>
-                  <td className="num-cell tabular-nums">{fmtINR(firstDefined(item.purchase_rate, item.purchase_price, 0))}</td>
-                  <td className="num-cell font-semibold tabular-nums">{fmtINR(firstDefined(item.return_amount, item.amount, 0))}</td>
                   <td>{item.reason || "—"}</td>
                   <td><SettlementBadge item={item} /></td>
                   <td className="text-xs text-slate-600">{item.notes || "—"}</td>
@@ -1264,30 +1240,8 @@ export default function PurchaseReturns() {
               </div>
 
               <div>
-                <Label className="text-xs uppercase font-semibold text-slate-600">Purchase Rate</Label>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.purchase_rate}
-                  readOnly
-                  className="rounded-sm mt-1 bg-slate-50"
-                  required
-                />
-              </div>
-
-              <div>
                 <Label className="text-xs uppercase font-semibold text-slate-600">MRP</Label>
                 <Input value={form.mrp || ""} readOnly className="rounded-sm mt-1 bg-slate-50" />
-              </div>
-
-              <div>
-                <Label className="text-xs uppercase font-semibold text-slate-600">Return Amount</Label>
-                <Input
-                  value={fmtINR(returnAmount)}
-                  readOnly
-                  className="rounded-sm mt-1 text-blue-700 font-bold"
-                />
               </div>
 
               <div className="md:col-span-2">
@@ -1300,25 +1254,7 @@ export default function PurchaseReturns() {
               </div>
             </div>
 
-            <div className="border border-slate-300 rounded-sm p-4 bg-slate-50 flex items-start justify-between gap-4">
-              <div>
-                <Label className="text-sm font-semibold text-slate-700">
-                  Adjust Distributor Ledger
-                </Label>
-                <p className="text-sm font-medium text-slate-700 mt-1">
-                  {form.adjust_distributor_ledger
-                    ? "ON — Inventory is reversed and the distributor ledger is adjusted immediately."
-                    : "OFF — Inventory is reversed and the return credit is saved for future settlement."}
-                </p>
-                <p className="text-xs text-slate-500 mt-2">
-                  If ledger adjustment is OFF, this return credit can later be consumed in a future Purchase Order.
-                </p>
-              </div>
-              <Switch
-                checked={form.adjust_distributor_ledger}
-                onCheckedChange={(checked) => setForm({ ...form, adjust_distributor_ledger: checked })}
-              />
-            </div>
+            <p className="rounded-sm border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">This return records physical quantity only. Enter the distributor credit manually when applying it in a Purchase Order.</p>
 
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)} className="rounded-sm">
@@ -1337,11 +1273,6 @@ export default function PurchaseReturns() {
           <DialogHeader><DialogTitle>Edit Purchase Return</DialogTitle></DialogHeader>
           <form onSubmit={saveEdit} className="space-y-4">
             {actionError && <div role="alert" className="rounded-sm bg-red-50 p-3 text-sm font-medium text-red-700">{actionError}</div>}
-            {editForm.adjust_distributor_ledger && (
-              <div className="rounded-sm border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-900">
-                This return has a distributor ledger impact. Editing it will update the linked ledger transaction.
-              </div>
-            )}
             <div className="grid md:grid-cols-2 gap-3">
               <div><Label>Return Date</Label><Input type="date" required value={editForm.return_date} onChange={(e) => setEditForm({ ...editForm, return_date: e.target.value })} /></div>
               <div><Label>Distributor</Label><Select value={editForm.distributor_id} onValueChange={(value) => { const distributor = distributors.find((item) => String(item.id) === String(value)); setEditForm({ ...editForm, distributor_id: value, distributor_name: distributor?.name || editForm.distributor_name }); }}><SelectTrigger><SelectValue placeholder="Select distributor" /></SelectTrigger><SelectContent>{distributors.map((distributor) => <SelectItem key={distributor.id} value={String(distributor.id)}>{distributor.name}</SelectItem>)}</SelectContent></Select></div>
@@ -1349,14 +1280,8 @@ export default function PurchaseReturns() {
               <div><Label>Batch Number</Label><Input required value={editForm.batch_number} onChange={(e) => setEditForm({ ...editForm, batch_number: e.target.value })} /></div>
               <div><Label>Expiry (MM/YY)</Label><Input placeholder="MM/YY" inputMode="numeric" pattern="(0[1-9]|1[0-2])/\d{2}" value={editForm.expiry_date} onChange={(e) => setEditForm({ ...editForm, expiry_date: toExpiryMonthYear(e.target.value) })} /></div>
               <div><Label>Return Quantity</Label><Input type="number" min="1" required value={editForm.return_quantity} onChange={(e) => setEditForm({ ...editForm, return_quantity: e.target.value })} /></div>
-              <div><Label>Purchase Rate</Label><Input type="number" min="0" step="0.01" required value={editForm.purchase_rate} onChange={(e) => setEditForm({ ...editForm, purchase_rate: e.target.value })} /></div>
               <div><Label>Reason</Label><Select value={editForm.reason} onValueChange={(reason) => setEditForm({ ...editForm, reason })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{reasons.map((reason) => <SelectItem key={reason} value={reason}>{reason}</SelectItem>)}</SelectContent></Select></div>
-              <div><Label>Return Amount</Label><Input value={fmtINR(getReturnAmount(editForm))} readOnly className="font-bold text-blue-700" /></div>
               <div className="md:col-span-2"><Label>Notes</Label><Input value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} /></div>
-            </div>
-            <div className="border border-slate-300 rounded-sm p-4 bg-slate-50 flex items-center justify-between gap-4">
-              <div><Label className="text-sm font-semibold text-slate-700">Adjust Distributor Ledger</Label><p className="text-xs text-slate-500 mt-1">Toggle only when backend permissions allow changing ledger treatment for this return.</p></div>
-              <Switch checked={editForm.adjust_distributor_ledger} onCheckedChange={(checked) => setEditForm({ ...editForm, adjust_distributor_ledger: checked })} />
             </div>
             <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save Changes"}</Button></div>
           </form>
