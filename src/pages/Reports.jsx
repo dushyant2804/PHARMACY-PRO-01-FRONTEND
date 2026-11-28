@@ -171,7 +171,6 @@ const reportRows = (source) => {
 
 export const normalizePurchaseReturnAnalytics = (payload) => {
   const data = payload?.data && !Array.isArray(payload.data) ? payload.data : payload;
-  const summary = data?.summary && typeof data.summary === "object" ? data.summary : {};
   const rows = reportRows(firstDefined(
     data?.medicine_wise_return_analytics,
     data?.returns_by_medicine,
@@ -182,34 +181,18 @@ export const normalizePurchaseReturnAnalytics = (payload) => {
     data?.purchase_returns,
     data?.returns,
     data?.items,
-    summary.medicine_wise_return_analytics,
-    summary.returns_by_medicine,
-    summary.medicine_wise,
-    summary.by_medicine,
-    summary.medicine_breakdown,
-    summary.medicines,
-    summary.purchase_returns,
-    summary.returns,
-    summary.items,
     data,
   ));
-
-  return rows.filter((row) => isActivePurchaseReturnStatus(firstDefined(row.status, row.settlement_status, row.ledger_status, "Credit Pending"))).map((row) => ({
-    id: firstDefined(row.id, row._id, row.purchase_return_id, row.medicine_id, row.medicine_name, row.name),
-    name: firstDefined(row.medicine_name, row.medicine, row.name, row.label, "Medicine"),
-    distributor: firstDefined(row.distributor_name, row.distributor, row.supplier_name, row.supplier, "—"),
-    returnedQty: number(firstDefined(
-      row.total_returned_quantity,
-      row.total_return_quantity,
-      row.total_quantity,
-      row.return_quantity,
-      row.quantity,
-      row.qty,
-    )),
-    value: number(firstDefined(
-    status: displayPurchaseReturnStatus(firstDefined(row.status, row.settlement_status, row.ledger_status, "Credit Pending")),
-    returnDate: firstDefined(row.return_date, row.date, row.created_at, "—"),
-  }));
+  return rows
+    .filter((row) => isActivePurchaseReturnStatus(firstDefined(row.status, row.settlement_status, row.ledger_status, "Credit Pending")))
+    .map((row) => ({
+      id: firstDefined(row.id, row._id, row.purchase_return_id, row.medicine_id, row.medicine_name, row.name),
+      name: firstDefined(row.medicine_name, row.medicine, row.name, row.label, "Medicine"),
+      distributor: firstDefined(row.distributor_name, row.distributor, row.supplier_name, row.supplier, "—"),
+      returnedQty: number(firstDefined(row.total_returned_quantity, row.total_return_quantity, row.total_quantity, row.return_quantity, row.quantity, row.qty)),
+      status: displayPurchaseReturnStatus(firstDefined(row.status, row.settlement_status, row.ledger_status, "Credit Pending")),
+      returnDate: firstDefined(row.return_date, row.date, row.created_at, "—"),
+    }));
 };
 
 async function optionalGet(url, params) {
