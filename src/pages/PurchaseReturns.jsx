@@ -20,13 +20,6 @@ import { Pencil, Plus, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
 
 const reasons = ["Expired", "Damaged", "Wrong Item", "Other"];
-const ledgerFilterValues = [
-  { value: "all", label: "All" },
-  { value: "true", label: "Applied to PO" },
-  { value: "false", label: "Not Applied" },
-];
-
-
 const toExpiryMonthYear = (value) => {
   const raw = String(value || "").trim();
   if (!raw) return "";
@@ -67,7 +60,6 @@ const emptyFilters = {
   search: "",
   distributor_id: "all",
   reason: "all",
-  ledger_adjusted: "all",
   date_from: "",
   date_to: "",
 };
@@ -335,10 +327,6 @@ const buildQueryParams = (filters, page) => {
   if (filters.search.trim()) params.search = filters.search.trim();
   if (filters.distributor_id !== "all") params.distributor_id = filters.distributor_id;
   if (filters.reason !== "all") params.reason = filters.reason;
-  if (filters.ledger_adjusted !== "all") {
-    params.adjust_distributor_ledger = filters.ledger_adjusted;
-    params.ledger_adjusted = filters.ledger_adjusted;
-  }
   if (filters.date_from) params.date_from = filters.date_from;
   if (filters.date_to) params.date_to = filters.date_to;
 
@@ -366,9 +354,6 @@ const getBatchDistributorName = (batch = {}, medicine = {}) =>
 const getBatchDistributorId = (batch = {}, medicine = {}) =>
   firstDefined(batch.distributor_id, medicine.distributor_id, "");
 
-const getBatchMrp = (batch = {}) =>
-  firstDefined(batch.mrp, batch.MRP, "");
-
 const normalizeMedicineResponse = (data) => {
   const items = firstDefined(data?.items, data?.data, data?.results, data, []);
   return Array.isArray(items) ? items : [];
@@ -390,7 +375,6 @@ const buildBatchOptions = (medicines) => {
         available_stock: Number(firstDefined(medicine.total_stock, medicine.available_stock, 0) || 0),
         distributor: firstDefined(medicine.distributor_name, medicine.distributor, ""),
         distributor_id: firstDefined(medicine.distributor_id, ""),
-        mrp: firstDefined(medicine.mrp, ""),
       }];
     }
 
@@ -405,7 +389,6 @@ const buildBatchOptions = (medicines) => {
       available_stock: Number(getBatchStock(batch) || 0),
       distributor: getBatchDistributorName(batch, medicine),
       distributor_id: getBatchDistributorId(batch, medicine),
-      mrp: getBatchMrp(batch),
     }));
   });
 };
@@ -657,7 +640,6 @@ export default function PurchaseReturns() {
       expiry_date: toExpiryMonthYear(form.expiry_date),
       available_stock: Number(form.available_stock || 0),
       return_quantity: Number(form.return_quantity),
-      mrp: form.mrp === "" ? undefined : Number(form.mrp),
       reason: form.reason,
       notes: form.notes.trim(),
     };
@@ -882,21 +864,6 @@ export default function PurchaseReturns() {
                 <SelectItem value="all">All</SelectItem>
                 {reasons.map((reason) => (
                   <SelectItem key={reason} value={reason}>{reason}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <Label className="text-xs uppercase font-semibold text-slate-600">PO Credit Status</Label>
-            <Select
-              value={filters.ledger_adjusted}
-              onValueChange={(value) => setFilters({ ...filters, ledger_adjusted: value })}
-            >
-              <SelectTrigger className="rounded-sm mt-1"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {ledgerFilterValues.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
