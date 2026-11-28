@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
-import api, { fmtINR, fmtDate, formatApiError } from "@/lib/api";
+import React, { useEffect, useState } from "react";
+import api, { fmtDate, formatApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -21,13 +20,6 @@ import { Pencil, Plus, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
 
 const reasons = ["Expired", "Damaged", "Wrong Item", "Other"];
-const ledgerFilterValues = [
-  { value: "all", label: "All" },
-  { value: "true", label: "Ledger Adjusted" },
-  { value: "false", label: "Not Adjusted" },
-];
-
-
 const toExpiryMonthYear = (value) => {
   const raw = String(value || "").trim();
   if (!raw) return "";
@@ -59,27 +51,23 @@ const emptyForm = {
   expiry_date: "",
   available_stock: "",
   return_quantity: "",
-  purchase_rate: "",
-  mrp: "",
   reason: "Expired",
   notes: "",
-  adjust_distributor_ledger: false,
 };
 
 const emptyFilters = {
   search: "",
   distributor_id: "all",
   reason: "all",
-  ledger_adjusted: "all",
   date_from: "",
   date_to: "",
 };
 
 const emptyReport = {
   totalReturnedQuantity: 0,
-  totalReturnValue: 0,
-  ledgerAdjustedCount: 0,
-  nonAdjustedCount: 0,
+  returnCount: 0,
+  appliedToPOCount: 0,
+  pendingCount: 0,
   distributorBreakdown: [],
   medicineBreakdown: [],
   reasonBreakdown: [],
@@ -199,15 +187,6 @@ const normalizeBreakdown = (items, nameKeys = ["name"]) => {
         item.qty,
         0
       ) || 0),
-      value: Number(firstDefined(
-        item.total_return_value,
-        item.total_return_amount,
-        item.total_amount,
-        item.return_amount,
-        item.amount,
-        item.value,
-        0
-      ) || 0),
       count: Number(firstDefined(item.count, item.total_count, item.records, item.return_count, item.total_records, 0) || 0),
     };
   });
@@ -272,87 +251,57 @@ function SettlementBadge({ item }) {
 
 const addBreakdownRecord = (groups, key, name, record) => {
   const safeKey = String(firstDefined(key, name, "—"));
-  const safeName = formatBreakdownName(name);
   const existing = groups.get(safeKey) || {
     id: safeKey,
-    name: safeName,
+    name: formatBreakdownName(name),
     quantity: 0,
-    value: 0,
     count: 0,
   };
-
   existing.quantity += toNumber(firstDefined(record.return_quantity, record.quantity, record.qty, 0));
-  existing.value += toNumber(firstDefined(record.return_amount, record.total_return_amount, record.amount, record.value, 0));
   existing.count += 1;
   groups.set(safeKey, existing);
 };
 
 const sortedBreakdownRows = (groups) => Array.from(groups.values())
-  .sort((left, right) => right.value - left.value || right.quantity - left.quantity || left.name.localeCompare(right.name));
+  .sort((left, right) => right.quantity - left.quantity || left.name.localeCompare(right.name));
 
 const buildReportFromReturns = (returnItems = []) => {
   const distributorGroups = new Map();
   const medicineGroups = new Map();
   const reasonGroups = new Map();
-  const ledgerGroups = new Map();
+  const statusGroups = new Map();
   let totalReturnedQuantity = 0;
-  let totalReturnValue = 0;
-  let ledgerAdjustedCount = 0;
-  let nonAdjustedCount = 0;
+  let appliedToPOCount = 0;
 
   returnItems.forEach((record, index) => {
     const quantity = toNumber(firstDefined(record.return_quantity, record.quantity, record.qty, 0));
-    const value = toNumber(firstDefined(record.return_amount, record.total_return_amount, record.amount, record.value, 0));
-    const ledgerAdjusted = parseBoolean(firstDefined(record.adjust_distributor_ledger, record.ledger_adjusted, false));
-
+    const applied = Boolean(record.po_adjustment_id || record.settled_by_po || record.settlement_status === "settled_by_po");
     totalReturnedQuantity += quantity;
-    totalReturnValue += value;
-    if (ledgerAdjusted) ledgerAdjustedCount += 1;
-    else nonAdjustedCount += 1;
+    if (applied) appliedToPOCount += 1;
 
-    addBreakdownRecord(
-      distributorGroups,
-      firstDefined(record.distributor_id, record.distributor_name, record.distributor, `unknown-distributor-${index}`),
-      firstDefined(record.distributor_name, record.distributor, record.distributor_id, "Unknown Distributor"),
-      record
-    );
-    addBreakdownRecord(
-      medicineGroups,
-      firstDefined(record.medicine_id, record.medicine_key, record.medicine_name, record.medicine, `unknown-medicine-${index}`),
-      firstDefined(record.medicine_name, record.medicine, record.medicine_key, record.medicine_id, "Unknown Medicine"),
-      record
-    );
-    addBreakdownRecord(
-      reasonGroups,
-      firstDefined(record.reason, "No Reason"),
-      firstDefined(record.reason, "No Reason"),
-      record
-    );
-    addBreakdownRecord(
-      ledgerGroups,
-      ledgerAdjusted ? "ledger-adjusted" : "ledger-not-adjusted",
-      ledgerAdjusted ? "Ledger Adjusted" : "Ledger Not Adjusted",
-      record
-    );
+    addBreakdownRecord(distributorGroups, firstDefined(record.distributor_id, record.distributor_name, record.distributor, index), firstDefined(record.distributor_name, record.distributor, "Unknown Distributor"), record);
+    addBreakdownRecord(medicineGroups, firstDefined(record.medicine_id, record.medicine_key, record.medicine_name, record.medicine, index), firstDefined(record.medicine_name, record.medicine, "Unknown Medicine"), record);
+    addBreakdownRecord(reasonGroups, firstDefined(record.reason, "No Reason"), firstDefined(record.reason, "No Reason"), record);
+    addBreakdownRecord(statusGroups, applied ? "applied" : "pending", applied ? "Applied to PO" : "Not Applied", record);
   });
 
   return {
     totalReturnedQuantity,
-    totalReturnValue,
-    ledgerAdjustedCount,
-    nonAdjustedCount,
+    returnCount: returnItems.length,
+    appliedToPOCount,
+    pendingCount: Math.max(0, returnItems.length - appliedToPOCount),
     distributorBreakdown: sortedBreakdownRows(distributorGroups),
     medicineBreakdown: sortedBreakdownRows(medicineGroups),
     reasonBreakdown: sortedBreakdownRows(reasonGroups),
-    ledgerBreakdown: sortedBreakdownRows(ledgerGroups),
+    ledgerBreakdown: sortedBreakdownRows(statusGroups),
   };
 };
 
 const mergeReportWithFallback = (apiReport, fallbackReport) => ({
   totalReturnedQuantity: apiReport.totalReturnedQuantity || fallbackReport.totalReturnedQuantity,
-  totalReturnValue: apiReport.totalReturnValue || fallbackReport.totalReturnValue,
-  ledgerAdjustedCount: apiReport.ledgerAdjustedCount || fallbackReport.ledgerAdjustedCount,
-  nonAdjustedCount: apiReport.nonAdjustedCount || fallbackReport.nonAdjustedCount,
+  returnCount: apiReport.returnCount || fallbackReport.returnCount,
+  appliedToPOCount: apiReport.appliedToPOCount || fallbackReport.appliedToPOCount,
+  pendingCount: apiReport.pendingCount || fallbackReport.pendingCount,
   distributorBreakdown: apiReport.distributorBreakdown.length ? apiReport.distributorBreakdown : fallbackReport.distributorBreakdown,
   medicineBreakdown: apiReport.medicineBreakdown.length ? apiReport.medicineBreakdown : fallbackReport.medicineBreakdown,
   reasonBreakdown: apiReport.reasonBreakdown.length ? apiReport.reasonBreakdown : fallbackReport.reasonBreakdown,
@@ -361,69 +310,14 @@ const mergeReportWithFallback = (apiReport, fallbackReport) => ({
 
 const normalizeReport = (reportData) => {
   const data = reportData?.data && !Array.isArray(reportData.data) ? reportData.data : reportData || {};
-  const summary = data.summary || data.totals || data;
-  const ledgerAdjustedCount = Number(
-    firstDefined(summary.ledger_adjusted_count, summary.adjusted_count, summary.ledger_adjusted, 0) || 0
-  );
-  const nonAdjustedCount = Number(
-    firstDefined(summary.non_adjusted_count, summary.not_adjusted_count, summary.unadjusted_count, summary.not_adjusted, 0) || 0
-  );
-  const ledgerBreakdownSource = getFirstBreakdownSource(data, [
-    "ledger_wise",
-    "by_ledger",
-    "by_ledger_adjusted",
-    "ledger_breakdown",
-    "ledger_adjusted_breakdown",
-    "ledger_adjustment_breakdown",
-    "ledger_status",
-  ]);
-  const ledgerBreakdown = normalizeBreakdown(
-    ledgerBreakdownSource,
-    ["ledger_status", "ledger_adjusted", "adjust_distributor_ledger", "adjusted", "status"]
-  );
-
+  const rows = Array.isArray(data.returns) ? data.returns : Array.isArray(data.purchase_returns) ? data.purchase_returns : [];
+  const fallback = buildReportFromReturns(rows);
   return {
-    totalReturnedQuantity: Number(
-      firstDefined(summary.total_returned_quantity, summary.total_return_quantity, summary.total_quantity, 0) || 0
-    ),
-    totalReturnValue: Number(
-      firstDefined(summary.total_return_value, summary.total_return_amount, summary.total_amount, 0) || 0
-    ),
-    ledgerAdjustedCount,
-    nonAdjustedCount,
-    distributorBreakdown: normalizeBreakdown(
-      getFirstBreakdownSource(data, ["distributor_wise", "by_distributor", "distributor_breakdown", "distributors"]),
-      ["distributor_name", "distributor"]
-    ),
-    medicineBreakdown: normalizeBreakdown(
-      getFirstBreakdownSource(data, ["medicine_wise", "by_medicine", "medicine_breakdown", "medicines"]),
-      ["medicine_name", "medicine"]
-    ),
-    reasonBreakdown: normalizeBreakdown(
-      getFirstBreakdownSource(data, ["reason_wise", "by_reason", "reason_breakdown", "reasons"]),
-      ["reason"]
-    ),
-    ledgerBreakdown: ledgerBreakdown.length ? ledgerBreakdown : [
-      ledgerAdjustedCount > 0 ? {
-        id: "ledger-adjusted",
-        name: "Ledger Adjusted",
-        quantity: 0,
-        value: 0,
-        count: ledgerAdjustedCount,
-      } : null,
-      nonAdjustedCount > 0 ? {
-        id: "ledger-not-adjusted",
-        name: "Ledger Not Adjusted",
-        quantity: 0,
-        value: 0,
-        count: nonAdjustedCount,
-      } : null,
-    ].filter(Boolean),
+    ...fallback,
+    totalReturnedQuantity: Number(firstDefined(data.total_returned_quantity, data.returned_quantity, fallback.totalReturnedQuantity) || 0),
+    returnCount: Number(firstDefined(data.return_count, fallback.returnCount) || 0),
   };
 };
-
-const getReturnAmount = (form) =>
-  Number(form.return_quantity || 0) * Number(form.purchase_rate || 0);
 
 const buildQueryParams = (filters, page) => {
   const params = {};
@@ -432,10 +326,6 @@ const buildQueryParams = (filters, page) => {
   if (filters.search.trim()) params.search = filters.search.trim();
   if (filters.distributor_id !== "all") params.distributor_id = filters.distributor_id;
   if (filters.reason !== "all") params.reason = filters.reason;
-  if (filters.ledger_adjusted !== "all") {
-    params.adjust_distributor_ledger = filters.ledger_adjusted;
-    params.ledger_adjusted = filters.ledger_adjusted;
-  }
   if (filters.date_from) params.date_from = filters.date_from;
   if (filters.date_to) params.date_to = filters.date_to;
 
@@ -463,12 +353,6 @@ const getBatchDistributorName = (batch = {}, medicine = {}) =>
 const getBatchDistributorId = (batch = {}, medicine = {}) =>
   firstDefined(batch.distributor_id, medicine.distributor_id, "");
 
-const getBatchPurchaseRate = (batch = {}) =>
-  firstDefined(batch.purchase_rate, batch.purchase_price, batch.rate, 0);
-
-const getBatchMrp = (batch = {}) =>
-  firstDefined(batch.mrp, batch.MRP, "");
-
 const normalizeMedicineResponse = (data) => {
   const items = firstDefined(data?.items, data?.data, data?.results, data, []);
   return Array.isArray(items) ? items : [];
@@ -490,8 +374,6 @@ const buildBatchOptions = (medicines) => {
         available_stock: Number(firstDefined(medicine.total_stock, medicine.available_stock, 0) || 0),
         distributor: firstDefined(medicine.distributor_name, medicine.distributor, ""),
         distributor_id: firstDefined(medicine.distributor_id, ""),
-        purchase_rate: Number(firstDefined(medicine.purchase_rate, medicine.purchase_price, 0) || 0),
-        mrp: firstDefined(medicine.mrp, ""),
       }];
     }
 
@@ -506,8 +388,6 @@ const buildBatchOptions = (medicines) => {
       available_stock: Number(getBatchStock(batch) || 0),
       distributor: getBatchDistributorName(batch, medicine),
       distributor_id: getBatchDistributorId(batch, medicine),
-      purchase_rate: Number(getBatchPurchaseRate(batch) || 0),
-      mrp: getBatchMrp(batch),
     }));
   });
 };
@@ -549,14 +429,13 @@ function BreakdownCardList({ title, items }) {
         ) : (
           <table className="w-full min-w-[560px] text-sm">
             <thead className="text-left text-xs uppercase tracking-wider text-slate-500">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3 text-right">Quantity</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3 text-right">Returns</th></tr>
+              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3 text-right">Quantity</th><th className="px-4 py-3 text-right">Returns</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {items.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/70">
                   <td className="px-4 py-3.5 font-semibold text-slate-900">{item.name}</td>
                   <td className="px-4 py-3.5 text-right tabular-nums">{item.quantity}</td>
-                  <td className="px-4 py-3.5 text-right font-semibold tabular-nums">{fmtINR(item.value)}</td>
                   <td className="px-4 py-3.5 text-right tabular-nums">{item.count}</td>
                 </tr>
               ))}
@@ -596,10 +475,8 @@ export default function PurchaseReturns() {
     hasPrevious: false,
   });
 
-  const returnAmount = useMemo(() => getReturnAmount(form), [form]);
-
   const openCreateDialog = () => {
-    setForm({ ...emptyForm, return_date: new Date().toISOString().split("T")[0], adjust_distributor_ledger: false });
+    setForm({ ...emptyForm, return_date: new Date().toISOString().split("T")[0] });
     setBatchOptions([]);
     setBatchSearchOpen(false);
     setSelectedBatchKey("");
@@ -674,8 +551,6 @@ export default function PurchaseReturns() {
       batch_number: "",
       expiry_date: "",
       available_stock: "",
-      purchase_rate: "",
-      mrp: "",
     }));
     setSelectedBatchKey("");
 
@@ -714,8 +589,6 @@ export default function PurchaseReturns() {
       distributor_id: option.distributor_id ? String(option.distributor_id) : current.distributor_id,
       distributor_name: option.distributor || distributor?.name || current.distributor_name || "",
       available_stock: option.available_stock,
-      purchase_rate: option.purchase_rate,
-      mrp: option.mrp || "",
     }));
     setSelectedBatchKey(getBatchOptionKey(option, index));
     setBatchSearchOpen(false);
@@ -728,7 +601,6 @@ export default function PurchaseReturns() {
   const validateForm = () => {
     const returnQuantity = Number(form.return_quantity);
     const availableStock = Number(form.available_stock);
-    const purchaseRate = Number(form.purchase_rate);
 
     if (!form.return_date) return "Return date is required";
     if (!form.distributor_id) return "Distributor is required";
@@ -741,7 +613,6 @@ export default function PurchaseReturns() {
     if (form.return_quantity === "") return "Return quantity is required";
     if (!Number.isFinite(returnQuantity) || returnQuantity <= 0) return "Return quantity must be greater than 0";
     if (!Number.isFinite(availableStock) || returnQuantity > availableStock) return "Return quantity cannot exceed available stock";
-    if (form.purchase_rate === "" || !Number.isFinite(purchaseRate) || purchaseRate < 0) return "Purchase rate is required";
     if (!form.reason?.trim()) return "Return reason is required";
     return "";
   };
@@ -766,12 +637,8 @@ export default function PurchaseReturns() {
       expiry_date: toExpiryMonthYear(form.expiry_date),
       available_stock: Number(form.available_stock || 0),
       return_quantity: Number(form.return_quantity),
-      purchase_rate: Number(form.purchase_rate),
-      mrp: form.mrp === "" ? undefined : Number(form.mrp),
-      return_amount: returnAmount,
       reason: form.reason,
       notes: form.notes.trim(),
-      adjust_distributor_ledger: form.adjust_distributor_ledger,
     };
 
     try {
@@ -779,7 +646,7 @@ export default function PurchaseReturns() {
       await api.post("/purchase-returns", payload);
       toast.success("Purchase return created");
       setOpen(false);
-      setForm({ ...emptyForm, return_date: new Date().toISOString().split("T")[0], adjust_distributor_ledger: false });
+      setForm({ ...emptyForm, return_date: new Date().toISOString().split("T")[0] });
       setBatchOptions([]);
       setSelectedBatchKey("");
       await loadAll(1, appliedFilters);
@@ -802,8 +669,6 @@ export default function PurchaseReturns() {
       distributor_id: firstDefined(item.distributor_id, ""),
       distributor: firstDefined(item.distributor_name, item.distributor, ""),
       available_stock: firstDefined(item.available_stock, item.current_stock, item.return_quantity, item.quantity, 0),
-      purchase_rate: firstDefined(item.purchase_rate, item.purchase_price, ""),
-      mrp: firstDefined(item.mrp, ""),
     };
 
     setActionError("");
@@ -823,11 +688,8 @@ export default function PurchaseReturns() {
       expiry_date: expiryDate,
       available_stock: firstDefined(item.available_stock, item.current_stock, item.return_quantity, item.quantity, 0),
       return_quantity: firstDefined(item.return_quantity, item.quantity, ""),
-      purchase_rate: firstDefined(item.purchase_rate, item.purchase_price, ""),
-      mrp: firstDefined(item.mrp, ""),
       reason: item.reason || "Other",
       notes: item.notes || "",
-      adjust_distributor_ledger: parseBoolean(firstDefined(item.adjust_distributor_ledger, item.ledger_adjusted, false)),
     });
   };
 
@@ -851,11 +713,8 @@ export default function PurchaseReturns() {
       batch_number: editForm.batch_number.trim(),
       expiry_date: toExpiryMonthYear(editForm.expiry_date),
       return_quantity: Number(editForm.return_quantity),
-      purchase_rate: Number(editForm.purchase_rate),
-      return_amount: getReturnAmount(editForm),
       reason: editForm.reason,
       notes: editForm.notes.trim(),
-      adjust_distributor_ledger: editForm.adjust_distributor_ledger,
     };
     try {
       setSaving(true);
@@ -939,18 +798,18 @@ export default function PurchaseReturns() {
           tone="text-slate-900"
         />
         <ReportStat
-          label="Total Return Value"
-          value={reportLoading ? "Loading…" : fmtINR(report.totalReturnValue)}
+          label="Return Records"
+          value={reportLoading ? "Loading…" : report.returnCount}
           tone="text-blue-600"
         />
         <ReportStat
-          label="Ledger Adjusted Count"
-          value={reportLoading ? "Loading…" : report.ledgerAdjustedCount}
+          label="Applied to PO"
+          value={reportLoading ? "Loading…" : report.appliedToPOCount}
           tone="text-emerald-600"
         />
         <ReportStat
-          label="Non-Adjusted Count"
-          value={reportLoading ? "Loading…" : report.nonAdjustedCount}
+          label="Not Applied"
+          value={reportLoading ? "Loading…" : report.pendingCount}
           tone="text-amber-600"
         />
       </div>
@@ -1006,21 +865,6 @@ export default function PurchaseReturns() {
           </div>
 
           <div>
-            <Label className="text-xs uppercase font-semibold text-slate-600">Ledger Adjusted</Label>
-            <Select
-              value={filters.ledger_adjusted}
-              onValueChange={(value) => setFilters({ ...filters, ledger_adjusted: value })}
-            >
-              <SelectTrigger className="rounded-sm mt-1"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {ledgerFilterValues.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
             <Label className="text-xs uppercase font-semibold text-slate-600">From</Label>
             <Input
               type="date"
@@ -1055,7 +899,7 @@ export default function PurchaseReturns() {
         <BreakdownCardList title="Distributor-wise Breakdown" items={report.distributorBreakdown} />
         <BreakdownCardList title="Medicine-wise Breakdown" items={report.medicineBreakdown} />
         <BreakdownCardList title="Reason-wise Breakdown" items={report.reasonBreakdown} />
-        <BreakdownCardList title="Ledger-wise Breakdown" items={report.ledgerBreakdown} />
+        <BreakdownCardList title="PO Application Status" items={report.ledgerBreakdown} />
       </div>
 
       <div className="bg-white border border-slate-200 rounded-sm overflow-x-auto shadow-sm">
@@ -1068,8 +912,6 @@ export default function PurchaseReturns() {
               <th>Medicine</th>
               <th>Batch</th>
               <th className="text-right">Quantity</th>
-              <th className="text-right">Purchase Rate</th>
-              <th className="text-right">Return Amount</th>
               <th>Reason</th>
               <th>Settlement</th>
               <th>Notes</th>
@@ -1112,8 +954,6 @@ export default function PurchaseReturns() {
                   <td className="max-w-[200px] font-medium text-slate-800">{firstDefined(item.medicine_name, item.medicine, "—")}</td>
                   <td className="font-mono text-xs font-semibold text-slate-700">{firstDefined(item.batch_number, item.batch_no, item.batch, "—")}</td>
                   <td className="num-cell tabular-nums">{firstDefined(item.return_quantity, item.quantity, 0)}</td>
-                  <td className="num-cell tabular-nums">{fmtINR(firstDefined(item.purchase_rate, item.purchase_price, 0))}</td>
-                  <td className="num-cell font-semibold tabular-nums">{fmtINR(firstDefined(item.return_amount, item.amount, 0))}</td>
                   <td>{item.reason || "—"}</td>
                   <td><SettlementBadge item={item} /></td>
                   <td className="text-xs text-slate-600">{item.notes || "—"}</td>
@@ -1216,7 +1056,7 @@ export default function PurchaseReturns() {
                           {option.medicine_name} | Batch {option.batch_number || "-"} | Exp {option.expiry_date || "-"}
                         </div>
                         <div className="text-xs text-slate-600 mt-1">
-                          Stock {option.available_stock} | {option.distributor || "No distributor"} | {fmtINR(option.purchase_rate || 0)}
+                          Stock {option.available_stock} | {option.distributor || "No distributor"}
                         </div>
                       </button>
                     ))}
@@ -1263,33 +1103,6 @@ export default function PurchaseReturns() {
                 />
               </div>
 
-              <div>
-                <Label className="text-xs uppercase font-semibold text-slate-600">Purchase Rate</Label>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.purchase_rate}
-                  readOnly
-                  className="rounded-sm mt-1 bg-slate-50"
-                  required
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs uppercase font-semibold text-slate-600">MRP</Label>
-                <Input value={form.mrp || ""} readOnly className="rounded-sm mt-1 bg-slate-50" />
-              </div>
-
-              <div>
-                <Label className="text-xs uppercase font-semibold text-slate-600">Return Amount</Label>
-                <Input
-                  value={fmtINR(returnAmount)}
-                  readOnly
-                  className="rounded-sm mt-1 text-blue-700 font-bold"
-                />
-              </div>
-
               <div className="md:col-span-2">
                 <Label className="text-xs uppercase font-semibold text-slate-600">Notes</Label>
                 <Input
@@ -1300,25 +1113,7 @@ export default function PurchaseReturns() {
               </div>
             </div>
 
-            <div className="border border-slate-300 rounded-sm p-4 bg-slate-50 flex items-start justify-between gap-4">
-              <div>
-                <Label className="text-sm font-semibold text-slate-700">
-                  Adjust Distributor Ledger
-                </Label>
-                <p className="text-sm font-medium text-slate-700 mt-1">
-                  {form.adjust_distributor_ledger
-                    ? "ON — Inventory is reversed and the distributor ledger is adjusted immediately."
-                    : "OFF — Inventory is reversed and the return credit is saved for future settlement."}
-                </p>
-                <p className="text-xs text-slate-500 mt-2">
-                  If ledger adjustment is OFF, this return credit can later be consumed in a future Purchase Order.
-                </p>
-              </div>
-              <Switch
-                checked={form.adjust_distributor_ledger}
-                onCheckedChange={(checked) => setForm({ ...form, adjust_distributor_ledger: checked })}
-              />
-            </div>
+            <p className="rounded-sm border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">This return records physical quantity only. Enter the distributor credit manually when applying it in a Purchase Order.</p>
 
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)} className="rounded-sm">
@@ -1337,11 +1132,6 @@ export default function PurchaseReturns() {
           <DialogHeader><DialogTitle>Edit Purchase Return</DialogTitle></DialogHeader>
           <form onSubmit={saveEdit} className="space-y-4">
             {actionError && <div role="alert" className="rounded-sm bg-red-50 p-3 text-sm font-medium text-red-700">{actionError}</div>}
-            {editForm.adjust_distributor_ledger && (
-              <div className="rounded-sm border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-900">
-                This return has a distributor ledger impact. Editing it will update the linked ledger transaction.
-              </div>
-            )}
             <div className="grid md:grid-cols-2 gap-3">
               <div><Label>Return Date</Label><Input type="date" required value={editForm.return_date} onChange={(e) => setEditForm({ ...editForm, return_date: e.target.value })} /></div>
               <div><Label>Distributor</Label><Select value={editForm.distributor_id} onValueChange={(value) => { const distributor = distributors.find((item) => String(item.id) === String(value)); setEditForm({ ...editForm, distributor_id: value, distributor_name: distributor?.name || editForm.distributor_name }); }}><SelectTrigger><SelectValue placeholder="Select distributor" /></SelectTrigger><SelectContent>{distributors.map((distributor) => <SelectItem key={distributor.id} value={String(distributor.id)}>{distributor.name}</SelectItem>)}</SelectContent></Select></div>
@@ -1349,14 +1139,8 @@ export default function PurchaseReturns() {
               <div><Label>Batch Number</Label><Input required value={editForm.batch_number} onChange={(e) => setEditForm({ ...editForm, batch_number: e.target.value })} /></div>
               <div><Label>Expiry (MM/YY)</Label><Input placeholder="MM/YY" inputMode="numeric" pattern="(0[1-9]|1[0-2])/\d{2}" value={editForm.expiry_date} onChange={(e) => setEditForm({ ...editForm, expiry_date: toExpiryMonthYear(e.target.value) })} /></div>
               <div><Label>Return Quantity</Label><Input type="number" min="1" required value={editForm.return_quantity} onChange={(e) => setEditForm({ ...editForm, return_quantity: e.target.value })} /></div>
-              <div><Label>Purchase Rate</Label><Input type="number" min="0" step="0.01" required value={editForm.purchase_rate} onChange={(e) => setEditForm({ ...editForm, purchase_rate: e.target.value })} /></div>
               <div><Label>Reason</Label><Select value={editForm.reason} onValueChange={(reason) => setEditForm({ ...editForm, reason })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{reasons.map((reason) => <SelectItem key={reason} value={reason}>{reason}</SelectItem>)}</SelectContent></Select></div>
-              <div><Label>Return Amount</Label><Input value={fmtINR(getReturnAmount(editForm))} readOnly className="font-bold text-blue-700" /></div>
               <div className="md:col-span-2"><Label>Notes</Label><Input value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} /></div>
-            </div>
-            <div className="border border-slate-300 rounded-sm p-4 bg-slate-50 flex items-center justify-between gap-4">
-              <div><Label className="text-sm font-semibold text-slate-700">Adjust Distributor Ledger</Label><p className="text-xs text-slate-500 mt-1">Toggle only when backend permissions allow changing ledger treatment for this return.</p></div>
-              <Switch checked={editForm.adjust_distributor_ledger} onCheckedChange={(checked) => setEditForm({ ...editForm, adjust_distributor_ledger: checked })} />
             </div>
             <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save Changes"}</Button></div>
           </form>

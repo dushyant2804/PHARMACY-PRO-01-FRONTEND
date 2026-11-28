@@ -150,12 +150,9 @@ const emptyReturnItem = {
   expiry_date: "",
   manufacturer: "",
   category: "",
-  purchase_price: 0,
-  discount_percent: 0,
-  mrp: 0,
-  gst_rate: 0,
   available_quantity: 0,
   return_quantity: "",
+  return_credit: "",
 };
 
 const emptyItem = {
@@ -588,22 +585,11 @@ export default function PurchaseOrders() {
     0
   );
 
-  const purchaseRate = Number(
-    item.purchase_rate ??
-    item.purchase_price ??
-    item.rate ??
-    0
-  );
-
-  const discountPercent = Math.min(100, Math.max(0, Number(item.discount_percent || 0)));
-  const credit = roundCurrency(quantity * purchaseRate * (1 - discountPercent / 100));
-
   return [
     medicineName,
     `Batch ${batch}`,
     expiry ? `Exp ${expiry}` : "",
     `Qty ${quantity}`,
-    `Credit ₹${credit.toFixed(2)}`,
   ]
     .filter(Boolean)
     .join(" | ");
@@ -614,13 +600,6 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
     purchaseReturn.return_quantity ??
     purchaseReturn.quantity ??
     purchaseReturn.returned_quantity ??
-    0
-  );
-
-  const purchaseRate = Number(
-    purchaseReturn.purchase_rate ??
-    purchaseReturn.purchase_price ??
-    purchaseReturn.rate ??
     0
   );
 
@@ -667,24 +646,9 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
               purchaseReturn.category ||
               "",
 
-            purchase_price: purchaseRate,
-            discount_percent: Number(purchaseReturn.discount_percent || 0),
-
-            mrp: Number(
-              purchaseReturn.mrp ||
-              0
-            ),
-
-            gst_rate: Number(
-              purchaseReturn.gst_rate ??
-              purchaseReturn.gst ??
-              0
-            ),
-
             available_quantity: returnQuantity,
-
-            // Apply the full selected purchase return quantity by default.
             return_quantity: returnQuantity,
+            return_credit: "",
           }
         : row
     )
@@ -728,15 +692,7 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
   const validReturnItems = returnItems.filter((item) => item.medicine_name && item.batch_no && Number(item.return_quantity) > 0);
   const purchaseReturnAdjustment = shouldUseSavedTotals
     ? Number(displayTotals.purchaseReturnAdjustment || 0)
-    : roundCurrency(
-        validReturnItems.reduce(
-          (sum, item) =>
-            sum +
-            (Number(item.return_quantity) * Number(item.purchase_price) *
-              (1 - Math.min(100, Math.max(0, Number(item.discount_percent || 0))) / 100)),
-          0
-        )
-      );
+    : roundCurrency(validReturnItems.reduce((sum, item) => sum + Number(item.return_credit || 0), 0));
 
   const finalPayableTotal = shouldUseSavedTotals
     ? Number(displayTotals.finalPayableTotal ?? 0)
@@ -809,22 +765,8 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
            item.batch_number ||
            "",
 
-         purchase_price:
-           item.purchase_price ??
-           item.purchase_rate ??
-           0,
-
-         return_quantity:
-           item.return_quantity ??
-           0,
- 
-         return_amount:
-           item.return_amount ??
-           item.return_credit ??
-           (
-             Number(item.return_quantity || 0) *
-             Number(item.purchase_price ?? item.purchase_rate ?? 0)
-           ),
+         return_quantity: item.return_quantity ?? 0,
+         return_credit: item.return_credit ?? item.manual_credit_amount ?? "",
       }))
     );
     setReturnMedicineSuggestions({});
@@ -861,6 +803,8 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
 
     const invalidReturn = returnItems.find((item) => Number(item.return_quantity) > Number(item.available_quantity));
     if (invalidReturn) return toast.error(`Return quantity for ${invalidReturn.medicine_name} exceeds available quantity`);
+    const missingReturnCredit = validReturnItems.find((item) => item.return_credit === "" || item.return_credit == null || !Number.isFinite(Number(item.return_credit)) || Number(item.return_credit) < 0);
+    if (missingReturnCredit) return toast.error(`Enter the actual distributor credit for ${missingReturnCredit.medicine_name || "this return"}`);
 
     const payload = {
       distributor_id: d.id,
@@ -892,18 +836,9 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
         expiry_date: item.expiry_date,
         manufacturer: item.manufacturer,
         category: item.category,
-        purchase_price: Number(item.purchase_price || 0),
-        purchase_rate: Number(item.purchase_price || 0),
-        discount_percent: Number(item.discount_percent || 0),
-        mrp: Number(item.mrp || 0),
-        gst_rate: Number(item.gst_rate || 0),
         available_quantity: Number(item.available_quantity || 0),
         return_quantity: Number(item.return_quantity || 0),
-        return_credit: roundCurrency(
-          Number(item.return_quantity || 0) *
-          Number(item.purchase_price || 0) *
-          (1 - Math.min(100, Math.max(0, Number(item.discount_percent || 0))) / 100)
-        ),
+        return_credit: Number(item.return_credit || 0),
       })),
       items: validItems.map((i) => {
         const item = { ...i };
@@ -1415,7 +1350,7 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
 
     <div className="overflow-x-auto">
 
-      <table className="min-w-[1180px] w-full text-xs">
+      <table className="min-w-[980px] w-full text-xs">
 
         <thead>
           <tr className="text-left text-slate-500">
@@ -1424,12 +1359,9 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
             <th className="p-2">Expiry</th>
             <th className="p-2">Manufacturer</th>
             <th className="p-2">Category</th>
-            <th className="p-2">Purchase Rate</th>
-            <th className="p-2">MRP</th>
-            <th className="p-2">GST</th>
             <th className="p-2">Available</th>
             <th className="p-2">Apply Qty</th>
-            <th className="p-2">Return Credit</th>
+            <th className="p-2">Actual Credit (₹)</th>
             <th />
           </tr>
         </thead>
@@ -1456,10 +1388,7 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
               item.return_quantity || 0
             );
 
-            const returnCredit = roundCurrency(
-              appliedQuantity *
-              Number(item.purchase_price || 0)
-            );
+            const returnCredit = Number(item.return_credit || 0);
 
             return (
               <tr
@@ -1571,30 +1500,6 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
                   />
                 </td>
 
-                {/* PURCHASE RATE */}
-                <td className="p-2">
-                  <Input
-                    value={item.purchase_price}
-                    readOnly
-                  />
-                </td>
-
-                {/* MRP */}
-                <td className="p-2">
-                  <Input
-                    value={item.mrp}
-                    readOnly
-                  />
-                </td>
-
-                {/* GST */}
-                <td className="p-2">
-                  <Input
-                    value={item.gst_rate}
-                    readOnly
-                  />
-                </td>
-
                 {/* AVAILABLE */}
                 <td className="p-2">
                   <Input
@@ -1630,9 +1535,9 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
 
                 </td>
 
-                {/* CREDIT */}
-                <td className="p-2 font-bold text-amber-800 whitespace-nowrap">
-                  {fmtINR(returnCredit)}
+                {/* MANUAL CREDIT */}
+                <td className="p-2">
+                  <Input type="number" min="0" step="0.01" value={item.return_credit} placeholder="Enter actual credit" aria-label="Manual return credit" onChange={(event) => updateReturnItem(rowIndex, "return_credit", event.target.value)} />
                 </td>
 
                 {/* REMOVE */}
