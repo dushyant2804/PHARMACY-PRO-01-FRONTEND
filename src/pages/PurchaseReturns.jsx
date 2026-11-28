@@ -259,83 +259,57 @@ function SettlementBadge({ item }) {
 
 const addBreakdownRecord = (groups, key, name, record) => {
   const safeKey = String(firstDefined(key, name, "—"));
-  const safeName = formatBreakdownName(name);
   const existing = groups.get(safeKey) || {
     id: safeKey,
-    name: safeName,
+    name: formatBreakdownName(name),
     quantity: 0,
-    value: 0,
     count: 0,
   };
-
   existing.quantity += toNumber(firstDefined(record.return_quantity, record.quantity, record.qty, 0));
   existing.count += 1;
   groups.set(safeKey, existing);
 };
 
 const sortedBreakdownRows = (groups) => Array.from(groups.values())
-  .sort((left, right) => right.value - left.value || right.quantity - left.quantity || left.name.localeCompare(right.name));
+  .sort((left, right) => right.quantity - left.quantity || left.name.localeCompare(right.name));
 
 const buildReportFromReturns = (returnItems = []) => {
   const distributorGroups = new Map();
   const medicineGroups = new Map();
   const reasonGroups = new Map();
-  const ledgerGroups = new Map();
+  const statusGroups = new Map();
   let totalReturnedQuantity = 0;
-  let totalReturnValue = 0;
-  let ledgerAdjustedCount = 0;
-  let nonAdjustedCount = 0;
+  let appliedToPOCount = 0;
 
   returnItems.forEach((record, index) => {
     const quantity = toNumber(firstDefined(record.return_quantity, record.quantity, record.qty, 0));
-    const ledgerAdjusted = parseBoolean(firstDefined(record.adjust_distributor_ledger, record.ledger_adjusted, false));
-
+    const applied = Boolean(record.po_adjustment_id || record.settled_by_po || record.settlement_status === "settled_by_po");
     totalReturnedQuantity += quantity;
-    if (ledgerAdjusted) ledgerAdjustedCount += 1;
-    else nonAdjustedCount += 1;
+    if (applied) appliedToPOCount += 1;
 
-    addBreakdownRecord(
-      distributorGroups,
-      firstDefined(record.distributor_id, record.distributor_name, record.distributor, `unknown-distributor-${index}`),
-      firstDefined(record.distributor_name, record.distributor, record.distributor_id, "Unknown Distributor"),
-      record
-    );
-    addBreakdownRecord(
-      medicineGroups,
-      firstDefined(record.medicine_id, record.medicine_key, record.medicine_name, record.medicine, `unknown-medicine-${index}`),
-      firstDefined(record.medicine_name, record.medicine, record.medicine_key, record.medicine_id, "Unknown Medicine"),
-      record
-    );
-    addBreakdownRecord(
-      reasonGroups,
-      firstDefined(record.reason, "No Reason"),
-      firstDefined(record.reason, "No Reason"),
-      record
-    );
-    addBreakdownRecord(
-      ledgerGroups,
-      ledgerAdjusted ? "ledger-adjusted" : "ledger-not-adjusted",
-      ledgerAdjusted ? "Ledger Adjusted" : "Ledger Not Adjusted",
-      record
-    );
+    addBreakdownRecord(distributorGroups, firstDefined(record.distributor_id, record.distributor_name, record.distributor, index), firstDefined(record.distributor_name, record.distributor, "Unknown Distributor"), record);
+    addBreakdownRecord(medicineGroups, firstDefined(record.medicine_id, record.medicine_key, record.medicine_name, record.medicine, index), firstDefined(record.medicine_name, record.medicine, "Unknown Medicine"), record);
+    addBreakdownRecord(reasonGroups, firstDefined(record.reason, "No Reason"), firstDefined(record.reason, "No Reason"), record);
+    addBreakdownRecord(statusGroups, applied ? "applied" : "pending", applied ? "Applied to PO" : "Not Applied", record);
   });
 
   return {
     totalReturnedQuantity,
-    totalReturnValue,
-    ledgerAdjustedCount,
-    nonAdjustedCount,
+    returnCount: returnItems.length,
+    appliedToPOCount,
+    pendingCount: Math.max(0, returnItems.length - appliedToPOCount),
     distributorBreakdown: sortedBreakdownRows(distributorGroups),
     medicineBreakdown: sortedBreakdownRows(medicineGroups),
     reasonBreakdown: sortedBreakdownRows(reasonGroups),
-    ledgerBreakdown: sortedBreakdownRows(ledgerGroups),
+    ledgerBreakdown: sortedBreakdownRows(statusGroups),
   };
 };
 
 const mergeReportWithFallback = (apiReport, fallbackReport) => ({
   totalReturnedQuantity: apiReport.totalReturnedQuantity || fallbackReport.totalReturnedQuantity,
-  ledgerAdjustedCount: apiReport.ledgerAdjustedCount || fallbackReport.ledgerAdjustedCount,
-  nonAdjustedCount: apiReport.nonAdjustedCount || fallbackReport.nonAdjustedCount,
+  returnCount: apiReport.returnCount || fallbackReport.returnCount,
+  appliedToPOCount: apiReport.appliedToPOCount || fallbackReport.appliedToPOCount,
+  pendingCount: apiReport.pendingCount || fallbackReport.pendingCount,
   distributorBreakdown: apiReport.distributorBreakdown.length ? apiReport.distributorBreakdown : fallbackReport.distributorBreakdown,
   medicineBreakdown: apiReport.medicineBreakdown.length ? apiReport.medicineBreakdown : fallbackReport.medicineBreakdown,
   reasonBreakdown: apiReport.reasonBreakdown.length ? apiReport.reasonBreakdown : fallbackReport.reasonBreakdown,
@@ -344,61 +318,12 @@ const mergeReportWithFallback = (apiReport, fallbackReport) => ({
 
 const normalizeReport = (reportData) => {
   const data = reportData?.data && !Array.isArray(reportData.data) ? reportData.data : reportData || {};
-  const summary = data.summary || data.totals || data;
-  const ledgerAdjustedCount = Number(
-    firstDefined(summary.ledger_adjusted_count, summary.adjusted_count, summary.ledger_adjusted, 0) || 0
-  );
-  const nonAdjustedCount = Number(
-    firstDefined(summary.non_adjusted_count, summary.not_adjusted_count, summary.unadjusted_count, summary.not_adjusted, 0) || 0
-  );
-  const ledgerBreakdownSource = getFirstBreakdownSource(data, [
-    "ledger_wise",
-    "by_ledger",
-    "by_ledger_adjusted",
-    "ledger_breakdown",
-    "ledger_adjusted_breakdown",
-    "ledger_adjustment_breakdown",
-    "ledger_status",
-  ]);
-  const ledgerBreakdown = normalizeBreakdown(
-    ledgerBreakdownSource,
-    ["ledger_status", "ledger_adjusted", "adjust_distributor_ledger", "adjusted", "status"]
-  );
-
+  const rows = Array.isArray(data.returns) ? data.returns : Array.isArray(data.purchase_returns) ? data.purchase_returns : [];
+  const fallback = buildReportFromReturns(rows);
   return {
-    totalReturnedQuantity: Number(
-      firstDefined(summary.total_returned_quantity, summary.total_return_quantity, summary.total_quantity, 0) || 0
-    ),
-    ledgerAdjustedCount,
-    nonAdjustedCount,
-    distributorBreakdown: normalizeBreakdown(
-      getFirstBreakdownSource(data, ["distributor_wise", "by_distributor", "distributor_breakdown", "distributors"]),
-      ["distributor_name", "distributor"]
-    ),
-    medicineBreakdown: normalizeBreakdown(
-      getFirstBreakdownSource(data, ["medicine_wise", "by_medicine", "medicine_breakdown", "medicines"]),
-      ["medicine_name", "medicine"]
-    ),
-    reasonBreakdown: normalizeBreakdown(
-      getFirstBreakdownSource(data, ["reason_wise", "by_reason", "reason_breakdown", "reasons"]),
-      ["reason"]
-    ),
-    ledgerBreakdown: ledgerBreakdown.length ? ledgerBreakdown : [
-      ledgerAdjustedCount > 0 ? {
-        id: "ledger-adjusted",
-        name: "Ledger Adjusted",
-        quantity: 0,
-        value: 0,
-        count: ledgerAdjustedCount,
-      } : null,
-      nonAdjustedCount > 0 ? {
-        id: "ledger-not-adjusted",
-        name: "Ledger Not Adjusted",
-        quantity: 0,
-        value: 0,
-        count: nonAdjustedCount,
-      } : null,
-    ].filter(Boolean),
+    ...fallback,
+    totalReturnedQuantity: Number(firstDefined(data.total_returned_quantity, data.returned_quantity, fallback.totalReturnedQuantity) || 0),
+    returnCount: Number(firstDefined(data.return_count, fallback.returnCount) || 0),
   };
 };
 
