@@ -22,8 +22,8 @@ import { toast } from "sonner";
 const reasons = ["Expired", "Damaged", "Wrong Item", "Other"];
 const ledgerFilterValues = [
   { value: "all", label: "All" },
-  { value: "true", label: "Ledger Adjusted" },
-  { value: "false", label: "Not Adjusted" },
+  { value: "true", label: "Applied to PO" },
+  { value: "false", label: "Not Applied" },
 ];
 
 
@@ -74,8 +74,9 @@ const emptyFilters = {
 
 const emptyReport = {
   totalReturnedQuantity: 0,
-  ledgerAdjustedCount: 0,
-  nonAdjustedCount: 0,
+  returnCount: 0,
+  appliedToPOCount: 0,
+  pendingCount: 0,
   distributorBreakdown: [],
   medicineBreakdown: [],
   reasonBreakdown: [],
@@ -365,9 +366,6 @@ const getBatchDistributorName = (batch = {}, medicine = {}) =>
 const getBatchDistributorId = (batch = {}, medicine = {}) =>
   firstDefined(batch.distributor_id, medicine.distributor_id, "");
 
-const getBatchPurchaseRate = (batch = {}) =>
-  firstDefined(batch.purchase_rate, batch.purchase_price, batch.rate, 0);
-
 const getBatchMrp = (batch = {}) =>
   firstDefined(batch.mrp, batch.MRP, "");
 
@@ -392,7 +390,6 @@ const buildBatchOptions = (medicines) => {
         available_stock: Number(firstDefined(medicine.total_stock, medicine.available_stock, 0) || 0),
         distributor: firstDefined(medicine.distributor_name, medicine.distributor, ""),
         distributor_id: firstDefined(medicine.distributor_id, ""),
-        purchase_rate: Number(firstDefined(medicine.purchase_rate, medicine.purchase_price, 0) || 0),
         mrp: firstDefined(medicine.mrp, ""),
       }];
     }
@@ -408,7 +405,6 @@ const buildBatchOptions = (medicines) => {
       available_stock: Number(getBatchStock(batch) || 0),
       distributor: getBatchDistributorName(batch, medicine),
       distributor_id: getBatchDistributorId(batch, medicine),
-      purchase_rate: Number(getBatchPurchaseRate(batch) || 0),
       mrp: getBatchMrp(batch),
     }));
   });
@@ -892,7 +888,7 @@ export default function PurchaseReturns() {
           </div>
 
           <div>
-            <Label className="text-xs uppercase font-semibold text-slate-600">Ledger Adjusted</Label>
+            <Label className="text-xs uppercase font-semibold text-slate-600">PO Credit Status</Label>
             <Select
               value={filters.ledger_adjusted}
               onValueChange={(value) => setFilters({ ...filters, ledger_adjusted: value })}
