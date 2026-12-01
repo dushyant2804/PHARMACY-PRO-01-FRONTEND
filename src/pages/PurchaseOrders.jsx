@@ -735,12 +735,14 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
 
     setItems(poItems);
     const lineDiscountTotal = getLineDiscountTotal(poItems);
+    const savedReturnCredit = Number(po.purchase_return_credit || po.purchase_return_adjustment || 0);
     setEditBaselineSignature(
-      Number(po.scheme_discount || 0) === lineDiscountTotal
+      Number(po.scheme_discount || 0) === lineDiscountTotal && savedReturnCredit <= 0
         ? getPurchaseOrderCalculationSignature(
             poItems,
             lineDiscountTotal,
-            po.cash_discount || 0
+            po.cash_discount || 0,
+            0
           )
         : null
     );
