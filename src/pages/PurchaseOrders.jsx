@@ -939,34 +939,17 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
           </thead>
 
           <tbody>
-            {pos.map((p) => {
-              const savedReturnCredit = Math.max(
-                0,
-                Number(p.purchase_return_credit || p.purchase_return_adjustment || 0),
-                (p.purchase_returns || []).reduce(
-                  (sum, item) => sum + Math.max(0, Number(item.return_credit || 0)),
-                  0
-                )
-              );
-              const listingTotals = savedReturnCredit > 0 && Array.isArray(p.items)
-                ? calculatePurchaseOrderTotals(
-                    p.items,
-                    p.scheme_discount || 0,
-                    p.cash_discount || 0,
-                    savedReturnCredit
-                  )
-                : null;
-              const listingTotal = listingTotals
-                ? listingTotals.grandTotal
-                : (p.final_payable_total ?? p.grand_total ?? p.total ?? 0);
-
-              return (
-              <tr key={p.id}>
+            {pos.map((p) => (
               <tr key={p.id}>
                 <td>{p.po_no}</td>
                 <td>{fmtDate(p.po_date || p.created_at)}</td>
                 <td>{p.distributor_name}</td>
-                <td>{fmtINR(listingTotal)}</td>
+                <td>{fmtINR(
+                       p.final_payable_total ??
+                       p.grand_total ??
+                       p.total ??
+                       0
+                    )}</td>
                 <td>
                   <div className="flex gap-3">
                     <button className="text-blue-600" onClick={() => openEditPO(p)}>
@@ -978,8 +961,7 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
                   </div>
                 </td>
               </tr>
-              );
-            })}
+            ))}
           </tbody>
         </table>
       </div>
