@@ -962,7 +962,6 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
 
               return (
               <tr key={p.id}>
-              <tr key={p.id}>
                 <td>{p.po_no}</td>
                 <td>{fmtDate(p.po_date || p.created_at)}</td>
                 <td>{p.distributor_name}</td>
