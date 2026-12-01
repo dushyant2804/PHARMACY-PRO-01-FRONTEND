@@ -49,7 +49,7 @@ const roundHalfUp = (value, decimals = 2) => {
 
 const roundCurrency = (value) => roundHalfUp(value, 2);
 
-const getPurchaseOrderCalculationSignature = (items, schemeDiscount, cashDiscount) =>
+const getPurchaseOrderCalculationSignature = (items, schemeDiscount, cashDiscount, purchaseReturnCredit = 0) =>
   JSON.stringify({
     items: items.map((item) => ({
       quantity: Number(item.quantity || 0),
@@ -60,6 +60,7 @@ const getPurchaseOrderCalculationSignature = (items, schemeDiscount, cashDiscoun
     })),
     scheme_discount: Number(schemeDiscount || 0),
     cash_discount: Number(cashDiscount || 0),
+    purchase_return_credit: Number(purchaseReturnCredit || 0),
   });
 
 const getLineDiscountAmount = (item) => {
@@ -105,8 +106,9 @@ const calculatePurchaseOrderTotals = (items, schemeDiscount, cashDiscount, purch
       ? cashDiscountValue * slabAfterLineDiscount / afterLineDiscount
       : 0;
     const slabTaxableBeforeReturn = Math.max(0, slabAfterLineDiscount - slabCashDiscount);
-    const slabReturnCredit = afterLineDiscount > 0
-      ? Math.min(Math.max(0, Number(purchaseReturnCredit || 0)), afterLineDiscount) * slabTaxableBeforeReturn / afterLineDiscount
+    const taxableBeforeReturnTotal = Math.max(0, afterLineDiscount - cashDiscountValue);
+    const slabReturnCredit = taxableBeforeReturnTotal > 0
+      ? Math.min(Math.max(0, Number(purchaseReturnCredit || 0)), taxableBeforeReturnTotal) * slabTaxableBeforeReturn / taxableBeforeReturnTotal
       : 0;
     const slabTaxable = Math.max(0, slabTaxableBeforeReturn - slabReturnCredit);
     const slabGST = slabTaxable * gstRate / 100;
@@ -737,7 +739,8 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
         ? getPurchaseOrderCalculationSignature(
             poItems,
             lineDiscountTotal,
-            po.cash_discount || 0
+            po.cash_discount || 0,
+            po.purchase_return_credit || po.purchase_return_adjustment || 0
           )
         : null
     );
