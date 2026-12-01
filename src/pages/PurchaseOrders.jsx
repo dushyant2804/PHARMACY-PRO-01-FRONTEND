@@ -73,7 +73,7 @@ const getLineDiscountAmount = (item) => {
 const getLineDiscountTotal = (items) =>
   roundCurrency((items || []).reduce((sum, item) => sum + getLineDiscountAmount(item), 0));
 
-const calculatePurchaseOrderTotals = (items, schemeDiscount, cashDiscount) => {
+const calculatePurchaseOrderTotals = (items, schemeDiscount, cashDiscount, purchaseReturnCredit = 0) => {
   const slabs = new Map();
 
   items.forEach((item) => {
@@ -104,7 +104,11 @@ const calculatePurchaseOrderTotals = (items, schemeDiscount, cashDiscount) => {
     const slabCashDiscount = afterLineDiscount > 0
       ? cashDiscountValue * slabAfterLineDiscount / afterLineDiscount
       : 0;
-    const slabTaxable = Math.max(0, slabAfterLineDiscount - slabCashDiscount);
+    const slabTaxableBeforeReturn = Math.max(0, slabAfterLineDiscount - slabCashDiscount);
+    const slabReturnCredit = afterLineDiscount > 0
+      ? Math.min(Math.max(0, Number(purchaseReturnCredit || 0)), afterLineDiscount) * slabTaxableBeforeReturn / afterLineDiscount
+      : 0;
+    const slabTaxable = Math.max(0, slabTaxableBeforeReturn - slabReturnCredit);
     const slabGST = slabTaxable * gstRate / 100;
     taxableTotal += slabTaxable;
     totalCGST += roundCurrency(slabGST / 2);
@@ -670,11 +674,14 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
 
 
   const calculatedSchemeDiscount = getLineDiscountTotal(items);
-  const calculatedTotals = calculatePurchaseOrderTotals(items, calculatedSchemeDiscount, cashDiscount);
+  const validReturnItems = returnItems.filter((item) => item.medicine_name && item.batch_no && Number(item.return_quantity) > 0);
+  const purchaseReturnAdjustment = roundCurrency(validReturnItems.reduce((sum, item) => sum + Number(item.return_credit || 0), 0));
+  const calculatedTotals = calculatePurchaseOrderTotals(items, calculatedSchemeDiscount, cashDiscount, purchaseReturnAdjustment);
   const currentCalculationSignature = getPurchaseOrderCalculationSignature(
     items,
     calculatedSchemeDiscount,
-    cashDiscount
+    cashDiscount,
+    purchaseReturnAdjustment
   );
   const shouldUseSavedTotals =
     editingPO && editBaselineSignature === currentCalculationSignature;
@@ -689,16 +696,7 @@ const applyExistingPurchaseReturn = (rowIndex, purchaseReturn) => {
   const total = displayTotals.total;
   const roundOff = displayTotals.roundOff;
   const grandTotal = displayTotals.grandTotal;
-  const validReturnItems = returnItems.filter((item) => item.medicine_name && item.batch_no && Number(item.return_quantity) > 0);
-  const purchaseReturnAdjustment = shouldUseSavedTotals
-    ? Number(displayTotals.purchaseReturnAdjustment || 0)
-    : roundCurrency(validReturnItems.reduce((sum, item) => sum + Number(item.return_credit || 0), 0));
-
-  const finalPayableTotal = shouldUseSavedTotals
-    ? Number(displayTotals.finalPayableTotal ?? 0)
-    : roundCurrency(
-        Math.max(0, grandTotal - purchaseReturnAdjustment)
-      );
+  const finalPayableTotal = grandTotal;
 
   const openNewPO = () => {
     setEditingPO(null);
